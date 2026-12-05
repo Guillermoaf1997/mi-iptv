@@ -32,7 +32,7 @@ body.app main{display:none}body.app{display:flex}body.app aside{border:0}
 .ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
 body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v10.1</small></b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v10.2</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
@@ -124,9 +124,21 @@ $('#list').onclick=e=>{const f=e.target.dataset.f;if(f){fav.has(f)?fav.delete(f)
 $('#list').onkeydown=e=>{if((e.key==='Enter'||e.keyCode===23)&&e.target.classList.contains('ch')){e.preventDefault();play(e.target.dataset.u)}};
 if(APP){document.body.classList.add('app');try{if(Android.isTv())document.body.classList.add('tv')}catch{}}
 let qt;$('#q').oninput=()=>{clearTimeout(qt);qt=setTimeout(render,chs.length>5000?250:0)};$('#g').onchange=render;
-$('#bl').onclick=()=>{$('#url').value='';drawL();$('#msg').textContent='';$('#btrust').style.display='none';$('#dlg').style.display='flex'};
+$('#bl').onclick=()=>{$('#url').value='';drawL();$('#msg').textContent='';$('#btrust').style.display='none';$('#dlg').style.display='flex';setTimeout(()=>$('#mis').focus(),50)};
 function closeDlg(){$('#dlg').style.display='none';focusList()}
 $('#bc').onclick=closeDlg;
+// Mando de la tele dentro de la ventana de listas: las flechas mueven el foco al control más cercano
+// en esa dirección (la WebView no lo hace sola) y el foco no se escapa a la lista de detrás.
+function nav(dir){const box=$('#dlg>div'),els=[...box.querySelectorAll('button:not([disabled]),input,select')].filter(e=>e.offsetParent!==null);
+ const a=document.activeElement;if(!box.contains(a)){els[0]&&els[0].focus();return}
+ const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,v=dir==='ArrowUp'||dir==='ArrowDown';let best=null,bd=1e9;
+ for(const e of els){if(e===a)continue;const q=e.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy;
+  if(!(dir==='ArrowUp'?dy<-4:dir==='ArrowDown'?dy>4:dir==='ArrowLeft'?dx<-4:dx>4))continue;
+  const d=v?Math.abs(dy)+Math.abs(dx)*2:Math.abs(dx)+Math.abs(dy)*2;if(d<bd){bd=d;best=e}}
+ if(best){best.focus();best.scrollIntoView({block:'nearest'})}}
+document.addEventListener('keydown',e=>{if(!dlgOpen()||!/^Arrow/.test(e.key))return;const a=document.activeElement;
+ if(a&&a.tagName==='INPUT'&&a.type!=='file'&&((e.key==='ArrowLeft'&&a.selectionStart>0)||(e.key==='ArrowRight'&&a.selectionEnd<a.value.length)))return;
+ e.preventDefault();e.stopPropagation();nav(e.key)},true);
 // Botón Atrás de Android (lo llama la app): si la ventana de listas está abierta la cierra en vez de salir
 window.onBack=()=>{if(dlgOpen()){closeDlg();return true}return false};
 const cbs={};window.__fl=(id,ok,m,ch)=>{const c=cbs[id];delete cbs[id];c&&(ok?c[0]():c[1](Object.assign(new Error(m),{certHost:ch||''})))};
