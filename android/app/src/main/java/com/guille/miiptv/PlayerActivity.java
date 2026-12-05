@@ -1,6 +1,7 @@
 package com.guille.miiptv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -9,6 +10,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -30,6 +32,7 @@ public class PlayerActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    Tls.install(this);
     try { list = new JSONArray(pending); } catch (Exception e) { list = new JSONArray(); }
     if (list.length() == 0) { finish(); return; }
     idx = getIntent().getIntExtra("index", 0);
@@ -64,6 +67,9 @@ public class PlayerActivity extends Activity {
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
           player.seekToDefaultPosition(); player.prepare(); return;
         }
+        // Certificado no reconocido: reintentar no sirve, se pregunta si confiar en el servidor
+        String bad = Tls.isCertError(e) ? failedHost(e) : null;
+        if (bad != null && !Tls.isAllowed(bad)) { askTrust(bad); return; }
         if (retries < 2) {
           retries++;
           Toast.makeText(PlayerActivity.this, "Reconectando… (" + retries + "/2)", Toast.LENGTH_SHORT).show();
@@ -78,6 +84,30 @@ public class PlayerActivity extends Activity {
       @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_READY) retries = 0; }
     });
     tune(0);
+  }
+
+  /** Servidor que ha fallado: el de la petición que dio el error o, si no se sabe, el del canal. */
+  private String failedHost(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause())
+      if (t instanceof HttpDataSource.HttpDataSourceException) {
+        HttpDataSource.HttpDataSourceException x = (HttpDataSource.HttpDataSourceException) t;
+        if (x.dataSpec != null && x.dataSpec.uri != null && x.dataSpec.uri.getHost() != null) return x.dataSpec.uri.getHost();
+      }
+    try { return android.net.Uri.parse(list.getJSONObject(idx).getString("u")).getHost(); } catch (Exception ignored) { return null; }
+  }
+
+  private void askTrust(String host) {
+    if (isFinishing() || isDestroyed()) return;
+    new AlertDialog.Builder(this)
+      .setTitle("Certificado no válido")
+      .setMessage("El servidor " + host + " tiene un certificado de seguridad que este aparato no reconoce "
+        + "(caducado, autofirmado o un Android antiguo).\n\nContinúa solo si confías en tu proveedor de la lista.")
+      .setPositiveButton("Confiar y reproducir", (d, w) -> {
+        Tls.allow(host); retries = 0;
+        if (player != null) { player.seekToDefaultPosition(); player.prepare(); }
+      })
+      .setNegativeButton("Cancelar", null)
+      .show();
   }
 
   private void tune(int d) {
