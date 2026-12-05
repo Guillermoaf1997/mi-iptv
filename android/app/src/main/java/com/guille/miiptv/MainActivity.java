@@ -47,6 +47,12 @@ public class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
       }
     });
+    web.addJavascriptInterface(new Object() {
+      @JavascriptInterface public void play(String url, String title) {
+        android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerActivity.class);
+        i.putExtra("url", url); i.putExtra("title", title); startActivity(i);
+      }
+    }, "Android");
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web.loadUrl("https://appassets.androidplatform.net/index.html");
   }
