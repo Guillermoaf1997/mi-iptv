@@ -29,14 +29,17 @@ body.app main{display:none}body.app{display:flex}body.app aside{border:0}
 .ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
 body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v5</small></b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v6</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
 <div id="list"><div class="empty">Carga tu lista M3U para empezar.</div></div>
 </aside>
 <div id="dlg"><div>
-<b>Cargar lista M3U</b>
+<b>Mis listas</b>
+<div style="display:flex;gap:8px"><select id="mis" style="flex:1"></select><button id="ref" title="Actualizar">⟳</button><button id="del" title="Eliminar">🗑</button></div>
+<b>Añadir lista</b>
+<input id="nom" placeholder="Nombre (opcional)">
 <input id="url" placeholder="URL de la lista (http…)">
 <button class="ac" id="bu">Cargar desde URL</button>
 <button id="bt">Usar TDTChannels (TDT gratuita)</button>
@@ -53,13 +56,13 @@ body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;
 <script>{
 const $=s=>document.querySelector(s),v=$('#v');
 const ls={g(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},s(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch{}}};
-let vis=[],chs=[],fav=new Set(ls.g('fav',[])),cur=ls.g('last',null),hls,ts;
+let lists=ls.g('lists',[]),act=ls.g('act',null),vis=[],chs=[],fav=new Set(ls.g('fav',[])),cur=ls.g('last',null),hls,ts;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function parse(t){const o=[];let m=null;for(const r of t.split(/\r?\n/)){const l=r.trim();if(!l)continue;
  if(l.startsWith('#EXTINF')){const a=k=>(l.match(new RegExp(k+'="([^"]*)"'))||[])[1]||'';m={n:l.slice(l.lastIndexOf(',')+1).trim()||a('tvg-name'),logo:a('tvg-logo'),g:a('group-title')||'Sin grupo'}}
  else if(!l.startsWith('#')){o.push({...(m||{n:l,logo:'',g:'Sin grupo'}),u:l});m=null}}return o}
 function load(t){chs=parse(t);if(!chs.length){$('#msg').textContent='No encontré canales en esa lista.';return}
- try{localStorage.setItem('m3u',t)}catch{$('#msg').textContent='Lista cargada (demasiado grande para guardarla).'}
+ try{localStorage.setItem('m3u_'+act,t)}catch{$('#msg').textContent='Lista cargada (demasiado grande para guardarla).'}
  const gs=[...new Set(chs.map(c=>c.g))];$('#g').innerHTML=['<option value="*">Todos ('+chs.length+')</option>','<option value="★">★ Favoritos</option>',...gs.map(g=>`<option>${esc(g)}</option>`)].join('');
  $('#g').value=ls.g('grp','*');if($('#g').selectedIndex<0)$('#g').value='*';$('#dlg').style.display='none';render()}
 function render(){const q=$('#q').value.toLowerCase(),g=$('#g').value;ls.s('grp',g);
@@ -79,22 +82,36 @@ $('#list').onclick=e=>{const f=e.target.dataset.f;if(f){fav.has(f)?fav.delete(f)
 $('#list').onkeydown=e=>{if((e.key==='Enter'||e.keyCode===23)&&e.target.classList.contains('ch')){e.preventDefault();play(e.target.dataset.u)}};
 if(window.Android){document.body.classList.add('app');try{if(Android.isTv())document.body.classList.add('tv')}catch{}}
 $('#q').oninput=render;$('#g').onchange=render;
-$('#bl').onclick=()=>{$('#url').value=ls.g('url','');$('#msg').textContent='';$('#dlg').style.display='flex'};
+$('#bl').onclick=()=>{$('#url').value='';drawL();$('#msg').textContent='';$('#dlg').style.display='flex'};
 $('#bc').onclick=()=>$('#dlg').style.display='none';
 $('#bu').onclick=async()=>{const u=$('#url').value.trim();if(!u)return;$('#msg').textContent='Descargando…';ls.s('url',u);
- try{const r=await fetch(u);load(await r.text())}catch{$('#msg').textContent='No se pudo descargar (posible bloqueo CORS). Descárgala y súbela como archivo.'}};
-$('#bt').onclick=()=>{$('#url').value='https://www.tdtchannels.com/lists/tv.m3u8';$('#bu').click()};
+ try{const r=await fetch(u);const t=await r.text();addList($('#nom').value.trim()||nameOf(u),u);load(t)}catch{$('#msg').textContent='No se pudo descargar (posible bloqueo CORS). Descárgala y súbela como archivo.'}};
+$('#bt').onclick=()=>{$('#url').value='https://www.tdtchannels.com/lists/tv.m3u8';$('#nom').value='TDTChannels';$('#bu').click()};
 if(window.Android&&Android.remoteInfo)$('#br').style.display='';
 $('#br').onclick=()=>{let i;try{i=JSON.parse(Android.remoteInfo()||'null')}catch{}
  if(!i){$('#msg').textContent='La tele no está conectada a una red wifi o cable local.';return}
  $('#rem').style.display='';$('#ra').textContent='http://'+i.addr;$('#rp').textContent=i.pin;$('#qr').innerHTML='';
  if(window.QRCode)new QRCode($('#qr'),{text:i.url,width:220,height:220});else $('#qr').style.display='none'};
 window.remoteLoad=async t=>{$('#dlg').style.display='flex';$('#rem').style.display='none';
- if(/^#EXTM3U/i.test(t)){load(t);return}
+ if(/^#EXTM3U/i.test(t)){addList('Desde el móvil','');load(t);return}
  $('#url').value=t;$('#bu').click()};
 $('#buf').value=ls.g('buf','equilibrado');$('#buf').onchange=e=>ls.s('buf',e.target.value);
-$('#file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.text())};
-let saved=null;try{saved=localStorage.getItem('m3u')}catch{}
+$('#file').onchange=async e=>{const f=e.target.files[0];if(f){const t=await f.text();addList($('#nom').value.trim()||f.name.replace(/\.m3u8?$/i,''),'');load(t)}};
+function nameOf(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch{return 'Lista'}}
+function saveL(){ls.s('lists',lists);ls.s('act',act);drawL()}
+function addList(n,u){const ex=u&&lists.find(x=>x.u===u);if(ex){act=ex.id;if(n)ex.n=n}else{act=Date.now().toString(36);lists.push({id:act,n,u})}$('#nom').value='';saveL()}
+function drawL(){$('#mis').innerHTML=lists.length?lists.map(x=>`<option value="${esc(x.id)}">${esc(x.n)}</option>`).join(''):'<option value="">(ninguna)</option>';$('#mis').value=act||'';
+ const c=lists.find(x=>x.id===act);$('#ref').disabled=!(c&&c.u);$('#del').disabled=!c}
+function openL(id){act=id;saveL();let t=null;try{t=localStorage.getItem('m3u_'+id)}catch{}
+ if(t)load(t);else{const c=lists.find(x=>x.id===id);if(c&&c.u){$('#url').value=c.u;$('#bu').click()}}}
+$('#mis').onchange=e=>openL(e.target.value);
+$('#ref').onclick=()=>{const c=lists.find(x=>x.id===act);if(c&&c.u){$('#url').value=c.u;$('#nom').value=c.n;$('#bu').click()}};
+$('#del').onclick=()=>{if(!act)return;try{localStorage.removeItem('m3u_'+act)}catch{}lists=lists.filter(x=>x.id!==act);act=lists[0]?.id||null;saveL();
+ if(act)openL(act);else{chs=[];$('#list').innerHTML='<div class="empty">Carga tu lista M3U para empezar.</div>'}};
+// migrar la lista única de versiones anteriores
+try{const old=localStorage.getItem('m3u');if(old&&!lists.length){act='l1';lists=[{id:'l1',n:nameOf(ls.g('url',''))||'Mi lista',u:ls.g('url','')}];localStorage.setItem('m3u_l1',old);localStorage.removeItem('m3u');saveL()}}catch{}
+drawL();
+let saved=null;try{saved=act&&localStorage.getItem('m3u_'+act)}catch{}
 if(saved){load(saved);if(cur&&!window.Android)setTimeout(()=>play(cur),300)}
 setTimeout(()=>{const f=document.querySelector('.ch.on')||document.querySelector('.ch');f&&f.focus()},200);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
