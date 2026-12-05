@@ -32,7 +32,7 @@ body.app main{display:none}body.app{display:flex}body.app aside{border:0}
 .ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
 body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v10</small></b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v10.1</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
@@ -51,7 +51,7 @@ body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;
 <p style="margin:8px 0">Escanea el QR con el móvil (misma wifi) o abre<br><b id="ra"></b><br>PIN: <b id="rp" style="font-size:28px;letter-spacing:4px;color:var(--ac)"></b></p></div>
 <label>…o un archivo: <input type="file" id="file" accept=".m3u,.m3u8,text/plain"></label>
 <label>Buffer: <select id="buf"><option value="rapido">Rápido (arranca antes)</option><option value="equilibrado">Equilibrado</option><option value="estable">Estable (wifi floja)</option></select></label>
-<div id="msg"></div><button id="bc">Cerrar</button>
+<div id="msg"></div><button class="ac" id="btrust" style="display:none"></button><button id="bc">Cerrar</button>
 </div></div>
 <div id="toast" role="status"></div>
 <script src="lib/qrcode.min.js"></script>
@@ -124,21 +124,27 @@ $('#list').onclick=e=>{const f=e.target.dataset.f;if(f){fav.has(f)?fav.delete(f)
 $('#list').onkeydown=e=>{if((e.key==='Enter'||e.keyCode===23)&&e.target.classList.contains('ch')){e.preventDefault();play(e.target.dataset.u)}};
 if(APP){document.body.classList.add('app');try{if(Android.isTv())document.body.classList.add('tv')}catch{}}
 let qt;$('#q').oninput=()=>{clearTimeout(qt);qt=setTimeout(render,chs.length>5000?250:0)};$('#g').onchange=render;
-$('#bl').onclick=()=>{$('#url').value='';drawL();$('#msg').textContent='';$('#dlg').style.display='flex'};
+$('#bl').onclick=()=>{$('#url').value='';drawL();$('#msg').textContent='';$('#btrust').style.display='none';$('#dlg').style.display='flex'};
 function closeDlg(){$('#dlg').style.display='none';focusList()}
 $('#bc').onclick=closeDlg;
 // Botón Atrás de Android (lo llama la app): si la ventana de listas está abierta la cierra en vez de salir
 window.onBack=()=>{if(dlgOpen()){closeDlg();return true}return false};
-const cbs={};window.__fl=(id,ok,m)=>{const c=cbs[id];delete cbs[id];c&&(ok?c[0]():c[1](new Error(m)))};
+const cbs={};window.__fl=(id,ok,m,ch)=>{const c=cbs[id];delete cbs[id];c&&(ok?c[0]():c[1](Object.assign(new Error(m),{certHost:ch||''})))};
 function getText(u){
  if(!(APP&&Android.fetchList))return fetch(u).then(r=>{if(!r.ok)throw new Error('el servidor respondió '+r.status);return r.text()});
  // La app descarga la lista a un archivo y aquí se lee de /dl/ (pasarla entera como texto podía agotar la memoria)
  const id=Math.random().toString(36).slice(2);
  return new Promise((a,b)=>{cbs[id]=[a,b];Android.fetchList(u,id)})
   .then(()=>fetch('/dl/'+id+'.txt')).then(r=>r.text()).finally(()=>{try{Android.dlDone(id)}catch{}})}
-async function fromUrl(u,n){if(!u)return;say('Descargando lista…');ls.s('url',u);
+async function fromUrl(u,n){if(!u)return;$('#btrust').style.display='none';say('Descargando lista…');ls.s('url',u);
  try{const t=await getText(u);await load(t,{n:n||nameOf(u),u})}
- catch(e){say('No se pudo descargar: '+(APP||/servidor/.test(e.message)?e.message:'posible bloqueo CORS. Descárgala y súbela como archivo.'))}}
+ catch(e){if(e.certHost)return askTrust(e.certHost,u,n);
+  say('No se pudo descargar: '+(APP||/servidor/.test(e.message)?e.message:'posible bloqueo CORS. Descárgala y súbela como archivo.'))}}
+// El servidor tiene un certificado que el aparato no reconoce: se ofrece confiar en él (solo en ese servidor)
+function askTrust(h,u,n){$('#dlg').style.display='flex';
+ $('#msg').textContent='El servidor '+h+' tiene un certificado de seguridad que este aparato no reconoce (caducado, autofirmado o un Android antiguo). Continúa solo si confías en tu proveedor de la lista.';
+ const b=$('#btrust');b.textContent='Confiar en '+h+' y descargar';b.style.display='';b.focus();
+ b.onclick=()=>{b.style.display='none';try{Android.allowHost(h)}catch{}fromUrl(u,n)}}
 $('#bu').onclick=()=>fromUrl($('#url').value.trim(),$('#nom').value.trim());
 $('#bt').onclick=async()=>{say('Cargando TDT…');const U='https://www.tdtchannels.com/lists/tv.m3u8';
  try{const t=await getText(U);if(!/#EXTINF/.test(t))throw 0;await load(t,{n:'TDTChannels',u:U})}

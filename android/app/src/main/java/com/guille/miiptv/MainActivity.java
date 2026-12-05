@@ -11,6 +11,7 @@ import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -29,6 +30,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    Tls.install(this);
     root = new FrameLayout(this);
     web = new WebView(this);
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -80,7 +82,7 @@ public class MainActivity extends Activity {
       @JavascriptInterface public void fetchList(final String url, final String id) {
         final String name = safe(id);
         new Thread(() -> {
-          String ok = "false", msg = "";
+          String ok = "false", msg = "", certHost = "";
           HttpURLConnection c = null;
           try {
             c = open(url, 20000, 60000, null);
@@ -92,15 +94,21 @@ public class MainActivity extends Activity {
               while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
             }
             ok = "true";
+          } catch (Tls.CertError e) {
+            certHost = e.host;
+            msg = "el certificado de seguridad de " + e.host + " no es válido para este aparato";
           } catch (MalformedURLException e) { msg = "la URL no es válida (tiene que empezar por http:// o https://)";
           } catch (UnknownHostException e) { msg = "no se encuentra el servidor (¿URL mal escrita o sin internet?)";
           } catch (SocketTimeoutException e) { msg = "el servidor no responde (tiempo agotado)";
           } catch (Exception e) { msg = String.valueOf(e.getMessage());
           } finally { if (c != null) c.disconnect(); }
-          final String js = "window.__fl&&__fl(" + JSONObject.quote(name) + "," + ok + "," + JSONObject.quote(msg) + ")";
+          final String js = "window.__fl&&__fl(" + JSONObject.quote(name) + "," + ok + "," + JSONObject.quote(msg)
+            + "," + JSONObject.quote(certHost) + ")";
           runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
         }).start();
       }
+      // El usuario ha pulsado "Confiar en este servidor" tras un error de certificado
+      @JavascriptInterface public void allowHost(String host) { Tls.allow(host); }
       @JavascriptInterface public void dlDone(String id) { new File(dl, safe(id) + ".txt").delete(); }
       @JavascriptInterface public boolean isTv() {
         return getPackageManager().hasSystemFeature("android.software.leanback");
@@ -126,7 +134,8 @@ public class MainActivity extends Activity {
     for (int i = 0; i < 6; i++) {
       String low = u.toLowerCase(Locale.ROOT);
       if (!low.startsWith("http://") && !low.startsWith("https://")) throw new MalformedURLException(u);
-      c = (HttpURLConnection) new URL(u).openConnection();
+      URL url = new URL(u);
+      c = (HttpURLConnection) url.openConnection();
       c.setInstanceFollowRedirects(false);
       c.setConnectTimeout(connectMs); c.setReadTimeout(readMs);
       c.setRequestProperty("User-Agent", UA);
@@ -134,7 +143,9 @@ public class MainActivity extends Activity {
         String k = h.getKey().toLowerCase(Locale.ROOT);
         if (k.equals("range") || k.equals("accept")) c.setRequestProperty(h.getKey(), h.getValue());
       }
-      int code = c.getResponseCode();
+      int code;
+      try { code = c.getResponseCode(); }
+      catch (IOException e) { if (Tls.isCertError(e)) throw new Tls.CertError(url.getHost(), e); throw e; }
       String loc = c.getHeaderField("Location");
       if (code >= 300 && code < 400 && loc != null) { u = new URL(new URL(u), loc).toString(); c.disconnect(); continue; }
       break;

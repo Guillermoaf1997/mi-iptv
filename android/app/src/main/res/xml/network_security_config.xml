@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- http sigue permitido (muchas listas IPTV van por http).
+     Además de los certificados raíz del sistema se confía en los de Mozilla (res/raw/cacert.pem, de certifi):
+     así funcionan las webs con Let's Encrypt y otros certificados nuevos en Android y teles antiguos. -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system"/>
+      <certificates src="@raw/cacert"/>
+    </trust-anchors>
+  </base-config>
+</network-security-config>
