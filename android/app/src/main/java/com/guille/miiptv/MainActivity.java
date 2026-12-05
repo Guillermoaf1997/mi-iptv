@@ -57,6 +57,35 @@ public class MainActivity extends Activity {
         if (ip == null || remote.port == 0) return "";
         return "{\"url\":\"http://" + ip + ":" + remote.port + "/?pin=" + remote.pin + "\",\"addr\":\"" + ip + ":" + remote.port + "\",\"pin\":\"" + remote.pin + "\"}";
       }
+      @JavascriptInterface public void fetchList(final String url, final String id) {
+        new Thread(() -> {
+          String ok = "false", body;
+          try {
+            String u = url; HttpURLConnection c = null;
+            for (int i = 0; i < 6; i++) {
+              c = (HttpURLConnection) new URL(u).openConnection();
+              c.setInstanceFollowRedirects(false);
+              c.setConnectTimeout(20000); c.setReadTimeout(60000);
+              c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) MiIPTV");
+              int code = c.getResponseCode();
+              if (code >= 300 && code < 400 && c.getHeaderField("Location") != null) {
+                u = new URL(new URL(u), c.getHeaderField("Location")).toString(); c.disconnect(); continue;
+              }
+              break;
+            }
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Exception("el servidor respondió " + code);
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            InputStream in = c.getInputStream(); byte[] buf = new byte[65536]; int n;
+            while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            body = b.toString("UTF-8"); ok = "true";
+          } catch (java.net.UnknownHostException e) { body = "no se encuentra el servidor (¿URL mal escrita o sin internet?)";
+          } catch (java.net.SocketTimeoutException e) { body = "el servidor no responde (tiempo agotado)";
+          } catch (Exception e) { body = String.valueOf(e.getMessage()); }
+          final String js = "window.__fl&&__fl(" + org.json.JSONObject.quote(id) + "," + ok + "," + org.json.JSONObject.quote(body) + ")";
+          runOnUiThread(() -> web.evaluateJavascript(js, null));
+        }).start();
+      }
       @JavascriptInterface public boolean isTv() {
         return getPackageManager().hasSystemFeature("android.software.leanback");
       }
