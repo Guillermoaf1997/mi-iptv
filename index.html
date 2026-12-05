@@ -29,7 +29,7 @@ body.app main{display:none}body.app{display:flex}body.app aside{border:0}
 .ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
 body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v3</small></b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v4</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
@@ -40,11 +40,15 @@ body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;
 <input id="url" placeholder="URL de la lista (http…)">
 <button class="ac" id="bu">Cargar desde URL</button>
 <button id="bt">Usar TDTChannels (TDT gratuita)</button>
+<button id="br" style="display:none">📱 Enviar desde el móvil</button>
+<div id="rem" style="display:none;text-align:center"><div id="qr" style="background:#fff;padding:12px;border-radius:10px;display:inline-block"></div>
+<p style="margin:8px 0">Escanea el QR con el móvil (misma wifi) o abre<br><b id="ra"></b><br>PIN: <b id="rp" style="font-size:28px;letter-spacing:4px;color:var(--ac)"></b></p></div>
 <label>…o un archivo: <input type="file" id="file" accept=".m3u,.m3u8,text/plain"></label>
 <div id="msg"></div><button id="bc">Cerrar</button>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>{
 const $=s=>document.querySelector(s),v=$('#v');
 const ls={g(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},s(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch{}}};
@@ -79,6 +83,14 @@ $('#bc').onclick=()=>$('#dlg').style.display='none';
 $('#bu').onclick=async()=>{const u=$('#url').value.trim();if(!u)return;$('#msg').textContent='Descargando…';ls.s('url',u);
  try{const r=await fetch(u);load(await r.text())}catch{$('#msg').textContent='No se pudo descargar (posible bloqueo CORS). Descárgala y súbela como archivo.'}};
 $('#bt').onclick=()=>{$('#url').value='https://www.tdtchannels.com/lists/tv.m3u8';$('#bu').click()};
+if(window.Android&&Android.remoteInfo)$('#br').style.display='';
+$('#br').onclick=()=>{let i;try{i=JSON.parse(Android.remoteInfo()||'null')}catch{}
+ if(!i){$('#msg').textContent='La tele no está conectada a una red wifi o cable local.';return}
+ $('#rem').style.display='';$('#ra').textContent='http://'+i.addr;$('#rp').textContent=i.pin;$('#qr').innerHTML='';
+ if(window.QRCode)new QRCode($('#qr'),{text:i.url,width:220,height:220});else $('#qr').style.display='none'};
+window.remoteLoad=async t=>{$('#dlg').style.display='flex';$('#rem').style.display='none';
+ if(/^#EXTM3U/i.test(t)){load(t);return}
+ $('#url').value=t;$('#bu').click()};
 $('#file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.text())};
 let saved=null;try{saved=localStorage.getItem('m3u')}catch{}
 if(saved){load(saved);if(cur&&!window.Android)setTimeout(()=>play(cur),300)}

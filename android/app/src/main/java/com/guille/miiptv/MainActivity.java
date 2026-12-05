@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class MainActivity extends Activity {
-  private WebView web; private View full; private FrameLayout root;
+  private WebView web; private View full; private FrameLayout root; private Remote remote;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -52,10 +52,18 @@ public class MainActivity extends Activity {
         android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerActivity.class);
         i.putExtra("list", listJson); i.putExtra("index", index); startActivity(i);
       }
+      @JavascriptInterface public String remoteInfo() {
+        String ip = Remote.ip();
+        if (ip == null || remote.port == 0) return "";
+        return "{\"url\":\"http://" + ip + ":" + remote.port + "/?pin=" + remote.pin + "\",\"addr\":\"" + ip + ":" + remote.port + "\",\"pin\":\"" + remote.pin + "\"}";
+      }
       @JavascriptInterface public boolean isTv() {
         return getPackageManager().hasSystemFeature("android.software.leanback");
       }
     }, "Android");
+    remote = new Remote(text -> runOnUiThread(() ->
+      web.evaluateJavascript("window.remoteLoad&&remoteLoad(" + org.json.JSONObject.quote(text) + ")", null)));
+    remote.start();
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     web.loadUrl("https://appassets.androidplatform.net/index.html");
   }
