@@ -21,12 +21,17 @@ jobs:
       - name: Firma fija (si existen los secrets)
         env:
           KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_RAW: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > $RUNNER_TEMP/k.jks; echo "KS_FILE=$RUNNER_TEMP/k.jks" >> $GITHUB_ENV; fi
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | tr -d ' \r\n\t' | base64 -d > $RUNNER_TEMP/k.jks
+            P=$(printf '%s' "$KS_RAW" | tr -d ' \r\n\t'); echo "::add-mask::$P"
+            if keytool -list -keystore $RUNNER_TEMP/k.jks -storepass "$P" >/dev/null 2>&1; then
+              echo "KS_FILE=$RUNNER_TEMP/k.jks" >> $GITHUB_ENV; echo "KS_PASS=$P" >> $GITHUB_ENV; echo "Firma fija OK"
+            else echo "::warning::La firma no se pudo leer (revisa los secrets). Se usa firma temporal."; fi
+          fi
       - name: Compilar
         working-directory: android
-        env:
-          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
         run: gradle assembleDebug --no-daemon
       - name: Renombrar
         run: cp android/app/build/outputs/apk/debug/app-debug.apk MiIPTV.apk
