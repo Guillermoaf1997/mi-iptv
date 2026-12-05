@@ -2,7 +2,7 @@ plugins{id 'com.android.application'}
 android{
  namespace 'com.guille.miiptv'
  compileSdk 34
- defaultConfig{applicationId 'com.guille.miiptv';minSdk 24;targetSdk 34;versionCode 11;versionName '10.1'}
+ defaultConfig{applicationId 'com.guille.miiptv';minSdk 24;targetSdk 34;versionCode 12;versionName '10.2'}
  signingConfigs{fijo{
   storeFile System.getenv('KS_FILE') ? file(System.getenv('KS_FILE')) : null
   storePassword System.getenv('KS_PASS'); keyAlias 'miiptv'; keyPassword System.getenv('KS_PASS')
