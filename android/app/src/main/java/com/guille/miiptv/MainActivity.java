@@ -48,9 +48,12 @@ public class MainActivity extends Activity {
       }
     });
     web.addJavascriptInterface(new Object() {
-      @JavascriptInterface public void play(String url, String title) {
+      @JavascriptInterface public void play(String listJson, int index) {
         android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerActivity.class);
-        i.putExtra("url", url); i.putExtra("title", title); startActivity(i);
+        i.putExtra("list", listJson); i.putExtra("index", index); startActivity(i);
+      }
+      @JavascriptInterface public boolean isTv() {
+        return getPackageManager().hasSystemFeature("android.software.leanback");
       }
     }, "Android");
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -25,8 +25,11 @@ button{cursor:pointer}.ac{background:var(--ac);border-color:var(--ac);color:#fff
 #msg{color:var(--mu);font-size:14px}.empty{color:var(--mu);text-align:center;padding:40px 16px}
 @media(min-width:900px){body{display:grid;grid-template-columns:1fr 380px;grid-template-rows:auto 1fr}header{grid-column:1/3}main{overflow:auto}aside{display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--l)}}
 aside{display:flex;flex-direction:column;flex:1;overflow:hidden}
+body.app main{display:none}body.app{display:flex}body.app aside{border:0}
+.ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
+body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV</b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v3</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
@@ -45,7 +48,7 @@ aside{display:flex;flex-direction:column;flex:1;overflow:hidden}
 <script>{
 const $=s=>document.querySelector(s),v=$('#v');
 const ls={g(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},s(k,x){try{localStorage.setItem(k,JSON.stringify(x))}catch{}}};
-let chs=[],fav=new Set(ls.g('fav',[])),cur=ls.g('last',null),hls,ts;
+let vis=[],chs=[],fav=new Set(ls.g('fav',[])),cur=ls.g('last',null),hls,ts;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function parse(t){const o=[];let m=null;for(const r of t.split(/\r?\n/)){const l=r.trim();if(!l)continue;
  if(l.startsWith('#EXTINF')){const a=k=>(l.match(new RegExp(k+'="([^"]*)"'))||[])[1]||'';m={n:l.slice(l.lastIndexOf(',')+1).trim()||a('tvg-name'),logo:a('tvg-logo'),g:a('group-title')||'Sin grupo'}}
@@ -55,10 +58,10 @@ function load(t){chs=parse(t);if(!chs.length){$('#msg').textContent='No encontr�
  const gs=[...new Set(chs.map(c=>c.g))];$('#g').innerHTML=['<option value="*">Todos ('+chs.length+')</option>','<option value="★">★ Favoritos</option>',...gs.map(g=>`<option>${esc(g)}</option>`)].join('');
  $('#g').value=ls.g('grp','*');if($('#g').selectedIndex<0)$('#g').value='*';$('#dlg').style.display='none';render()}
 function render(){const q=$('#q').value.toLowerCase(),g=$('#g').value;ls.s('grp',g);
- const r=chs.filter(c=>(g==='*'||(g==='★'?fav.has(c.u):c.g===g))&&c.n.toLowerCase().includes(q)).slice(0,600);
- $('#list').innerHTML=r.length?r.map(c=>`<div class="ch${c.u===cur?' on':''}" data-u="${esc(c.u)}">${c.logo?`<img loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'">`:'<span class="lg"></span>'}<span class="n">${esc(c.n)}</span><button class="st${fav.has(c.u)?' f':''}" data-f="${esc(c.u)}">★</button></div>`).join(''):'<div class="empty">Sin resultados.</div>'}
+ const r=vis=chs.filter(c=>(g==='*'||(g==='★'?fav.has(c.u):c.g===g))&&c.n.toLowerCase().includes(q)).slice(0,600);
+ $('#list').innerHTML=r.length?r.map(c=>`<div tabindex="0" class="ch${c.u===cur?' on':''}" data-u="${esc(c.u)}">${c.logo?`<img loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'">`:'<span class="lg"></span>'}<span class="n">${esc(c.n)}</span><button class="st${fav.has(c.u)?' f':''}" data-f="${esc(c.u)}">★</button></div>`).join(''):'<div class="empty">Sin resultados.</div>'}
 function play(u){const c=chs.find(x=>x.u===u);if(!c)return;cur=u;ls.s('last',u);$('#now').textContent='▶ '+c.n;
- if(window.Android){Android.play(u,c.n);render();return}
+ if(window.Android){const i=Math.max(0,vis.findIndex(x=>x.u===u));Android.play(JSON.stringify(vis.map(x=>({u:x.u,n:x.n}))),i);render();setTimeout(()=>{const e=[...document.querySelectorAll('.ch')].find(d=>d.dataset.u===u);e&&e.focus()},50);return}
  if(hls){hls.destroy();hls=null}if(ts){ts.destroy();ts=null}v.removeAttribute('src');
  const isTs=/\.ts(\?|$)/i.test(u)||(!/\.m3u8|\.mp4|\.mkv|\.webm/i.test(u)&&/\/live\/|:\d+\/[^/]+\/[^/]+\/\d+$/i.test(u));
  if(isTs&&window.mpegts&&mpegts.isSupported()){ts=mpegts.createPlayer({type:'mpegts',isLive:true,url:u});ts.attachMediaElement(v);ts.load();ts.on('error',err)}
@@ -68,6 +71,8 @@ function play(u){const c=chs.find(x=>x.u===u);if(!c)return;cur=u;ls.s('last',u);
 function err(){$('#now').textContent='⚠ No se pudo reproducir (canal caído, bloqueo http/CORS o formato no compatible)'}
 $('#list').onclick=e=>{const f=e.target.dataset.f;if(f){fav.has(f)?fav.delete(f):fav.add(f);ls.s('fav',[...fav]);render();return}
  const d=e.target.closest('.ch');if(d)play(d.dataset.u)};
+$('#list').onkeydown=e=>{if((e.key==='Enter'||e.keyCode===23)&&e.target.classList.contains('ch')){e.preventDefault();play(e.target.dataset.u)}};
+if(window.Android){document.body.classList.add('app');try{if(Android.isTv())document.body.classList.add('tv')}catch{}}
 $('#q').oninput=render;$('#g').onchange=render;
 $('#bl').onclick=()=>{$('#url').value=ls.g('url','');$('#msg').textContent='';$('#dlg').style.display='flex'};
 $('#bc').onclick=()=>$('#dlg').style.display='none';
@@ -77,5 +82,6 @@ $('#bt').onclick=()=>{$('#url').value='https://www.tdtchannels.com/lists/tv.m3u8
 $('#file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.text())};
 let saved=null;try{saved=localStorage.getItem('m3u')}catch{}
 if(saved){load(saved);if(cur&&!window.Android)setTimeout(()=>play(cur),300)}
+setTimeout(()=>{const f=document.querySelector('.ch.on')||document.querySelector('.ch');f&&f.focus()},200);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }</script></body></html>
