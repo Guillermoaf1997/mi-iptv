@@ -29,7 +29,7 @@ body.app main{display:none}body.app{display:flex}body.app aside{border:0}
 .ch:focus,button:focus,select:focus,input:focus{outline:3px solid var(--ac);outline-offset:-3px}
 body.tv{font-size:20px}body.tv .ch{padding:12px 16px}body.tv #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:6px;align-content:start}body.tv .st{display:none}
 </style></head><body>
-<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v7</small></b><button id="bl">Cargar lista</button></header>
+<header><b>Mi IPTV <small style="color:var(--mu);font-weight:400">v8</small></b><button id="bl">Cargar lista</button></header>
 <main><video id="v" controls playsinline></video><div id="now">Sin canal</div></main>
 <aside>
 <div class="bar"><input id="q" placeholder="Buscar canal…"><select id="g"></select></div>
@@ -89,7 +89,9 @@ function getText(u){if(window.Android&&Android.fetchList)return new Promise((a,b
  return fetch(u).then(r=>r.text())}
 $('#bu').onclick=async()=>{const u=$('#url').value.trim();if(!u)return;$('#msg').textContent='Descargando…';ls.s('url',u);
  try{const t=await getText(u);addList($('#nom').value.trim()||nameOf(u),u);load(t)}catch(e){$('#msg').textContent='No se pudo descargar: '+(window.Android?e.message:'posible bloqueo CORS. Descárgala y súbela como archivo.')}};
-$('#bt').onclick=()=>{$('#url').value='https://www.tdtchannels.com/lists/tv.m3u8';$('#nom').value='TDTChannels';$('#bu').click()};
+$('#bt').onclick=async()=>{$('#msg').textContent='Cargando TDT…';
+ try{const t=await getText('https://www.tdtchannels.com/lists/tv.m3u8');if(!/#EXTINF/.test(t))throw 0;addList('TDTChannels','https://www.tdtchannels.com/lists/tv.m3u8');load(t)}
+ catch{try{const t=await (await fetch('tdt.m3u8')).text();addList('TDT (copia incluida)','');load(t);$('#msg').textContent='Web de TDTChannels inaccesible: usando la copia incluida en la app.'}catch{$('#msg').textContent='No se pudo cargar la TDT.'}}};
 if(window.Android&&Android.remoteInfo)$('#br').style.display='';
 $('#br').onclick=()=>{let i;try{i=JSON.parse(Android.remoteInfo()||'null')}catch{}
  if(!i){$('#msg').textContent='La tele no está conectada a una red wifi o cable local.';return}
