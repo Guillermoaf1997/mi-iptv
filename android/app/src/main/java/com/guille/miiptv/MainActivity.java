@@ -48,9 +48,9 @@ public class MainActivity extends Activity {
       }
     });
     web.addJavascriptInterface(new Object() {
-      @JavascriptInterface public void play(String listJson, int index) {
+      @JavascriptInterface public void play(String listJson, int index, String buffer) {
         android.content.Intent i = new android.content.Intent(MainActivity.this, PlayerActivity.class);
-        i.putExtra("list", listJson); i.putExtra("index", index); startActivity(i);
+        i.putExtra("list", listJson); i.putExtra("index", index); i.putExtra("buffer", buffer); startActivity(i);
       }
       @JavascriptInterface public String remoteInfo() {
         String ip = Remote.ip();

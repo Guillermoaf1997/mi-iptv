@@ -9,14 +9,21 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 import org.json.JSONArray;
 
 public class PlayerActivity extends Activity {
   private ExoPlayer player; private PlayerView view;
-  private JSONArray list; private int idx;
+  private JSONArray list; private int idx; private int retries = 0;
+  private final Handler h = new Handler(Looper.getMainLooper());
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -28,13 +35,37 @@ public class PlayerActivity extends Activity {
       .setUserAgent("Mozilla/5.0 (Linux; Android) MiIPTV")
       .setAllowCrossProtocolRedirects(true)
       .setConnectTimeoutMs(15000).setReadTimeoutMs(30000);
-    player = new ExoPlayer.Builder(this)
-      .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http)).build();
+    String mode = getIntent().getStringExtra("buffer"); if (mode == null) mode = "equilibrado";
+    int[] b2 = mode.equals("rapido") ? new int[]{15000, 30000, 1000, 2000}
+             : mode.equals("estable") ? new int[]{40000, 90000, 4000, 8000}
+             : new int[]{25000, 50000, 2500, 5000};
+    DefaultLoadControl load = new DefaultLoadControl.Builder()
+      .setBufferDurationsMs(b2[0], b2[1], b2[2], b2[3])
+      .setPrioritizeTimeOverSizeThresholds(true).build();
+    DefaultRenderersFactory rf = new DefaultRenderersFactory(this).setEnableDecoderFallback(true);
+    DefaultTrackSelector ts = new DefaultTrackSelector(this);
+    if (getPackageManager().hasSystemFeature("android.software.leanback"))
+      ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(true));
+    player = new ExoPlayer.Builder(this, rf)
+      .setLoadControl(load).setTrackSelector(ts)
+      .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http)
+        .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(6))).build();
     view.setPlayer(player);
     player.addListener(new Player.Listener() {
       @Override public void onPlayerError(PlaybackException e) {
-        Toast.makeText(PlayerActivity.this, "No se pudo reproducir: " + e.getErrorCodeName(), Toast.LENGTH_LONG).show();
+        if (player == null) return;
+        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+          player.seekToDefaultPosition(); player.prepare(); return;
+        }
+        if (retries < 5) {
+          retries++;
+          Toast.makeText(PlayerActivity.this, "Reconectando… (" + retries + "/5)", Toast.LENGTH_SHORT).show();
+          h.postDelayed(() -> { if (player != null) { player.seekToDefaultPosition(); player.prepare(); } }, 1500L * retries);
+        } else {
+          Toast.makeText(PlayerActivity.this, "No se pudo reproducir: " + e.getErrorCodeName(), Toast.LENGTH_LONG).show();
+        }
       }
+      @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_READY) retries = 0; }
     });
     try { list = new JSONArray(getIntent().getStringExtra("list")); } catch (Exception e) { list = new JSONArray(); }
     idx = getIntent().getIntExtra("index", 0);
@@ -43,7 +74,7 @@ public class PlayerActivity extends Activity {
 
   private void tune(int d) {
     if (list.length() == 0) return;
-    idx = (idx + d + list.length()) % list.length();
+    idx = (idx + d + list.length()) % list.length(); retries = 0;
     try {
       String u = list.getJSONObject(idx).getString("u");
       String n = list.getJSONObject(idx).getString("n");
@@ -64,5 +95,5 @@ public class PlayerActivity extends Activity {
     return super.dispatchKeyEvent(e);
   }
 
-  @Override protected void onStop() { super.onStop(); if (player != null) { player.release(); player = null; } finish(); }
+  @Override protected void onStop() { super.onStop(); h.removeCallbacksAndMessages(null); if (player != null) { player.release(); player = null; } finish(); }
 }
