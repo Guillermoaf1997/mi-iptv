@@ -2,12 +2,18 @@ plugins{id 'com.android.application'}
 android{
  namespace 'com.guille.miiptv'
  compileSdk 34
- defaultConfig{applicationId 'com.guille.miiptv';minSdk 24;targetSdk 34;versionCode 9;versionName '9.0'}
+ defaultConfig{applicationId 'com.guille.miiptv';minSdk 24;targetSdk 34;versionCode 10;versionName '10.0'}
  signingConfigs{fijo{
   storeFile System.getenv('KS_FILE') ? file(System.getenv('KS_FILE')) : null
   storePassword System.getenv('KS_PASS'); keyAlias 'miiptv'; keyPassword System.getenv('KS_PASS')
  }}
- buildTypes{debug{ if (System.getenv('KS_FILE')) signingConfig signingConfigs.fijo }}
+ // Se compila en modo release (más fluido que debug en teles y boxes) con la misma firma de siempre:
+ // la fija si están los secrets y, si no, la temporal de debug como antes
+ buildTypes{
+  debug{ if (System.getenv('KS_FILE')) signingConfig signingConfigs.fijo }
+  release{ minifyEnabled false; signingConfig System.getenv('KS_FILE') ? signingConfigs.fijo : signingConfigs.debug }
+ }
+ lint{ checkReleaseBuilds false; abortOnError false }
  compileOptions{sourceCompatibility JavaVersion.VERSION_17;targetCompatibility JavaVersion.VERSION_17}
 }
 dependencies{

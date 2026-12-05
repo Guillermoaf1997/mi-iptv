@@ -21,12 +21,18 @@ import androidx.media3.ui.PlayerView;
 import org.json.JSONArray;
 
 public class PlayerActivity extends Activity {
+  /** Canales para el zapping. MainActivity los deja aquí justo antes de abrir el reproductor
+   *  (dentro del Intent no caben listas grandes). */
+  static volatile String pending;
   private ExoPlayer player; private PlayerView view;
   private JSONArray list; private int idx; private int retries = 0;
   private final Handler h = new Handler(Looper.getMainLooper());
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    try { list = new JSONArray(pending); } catch (Exception e) { list = new JSONArray(); }
+    if (list.length() == 0) { finish(); return; }
+    idx = getIntent().getIntExtra("index", 0);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     view = new PlayerView(this);
     view.setControllerShowTimeoutMs(3000);
@@ -71,8 +77,6 @@ public class PlayerActivity extends Activity {
       }
       @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_READY) retries = 0; }
     });
-    try { list = new JSONArray(getIntent().getStringExtra("list")); } catch (Exception e) { list = new JSONArray(); }
-    idx = getIntent().getIntExtra("index", 0);
     tune(0);
   }
 
