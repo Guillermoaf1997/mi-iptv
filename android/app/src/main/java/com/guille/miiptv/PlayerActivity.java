@@ -30,11 +30,12 @@ public class PlayerActivity extends Activity {
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     view = new PlayerView(this);
     view.setControllerShowTimeoutMs(3000);
+    view.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
     setContentView(view);
     DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
       .setUserAgent("Mozilla/5.0 (Linux; Android) MiIPTV")
       .setAllowCrossProtocolRedirects(true)
-      .setConnectTimeoutMs(15000).setReadTimeoutMs(30000);
+      .setConnectTimeoutMs(8000).setReadTimeoutMs(15000);
     String mode = getIntent().getStringExtra("buffer"); if (mode == null) mode = "equilibrado";
     int[] b2 = mode.equals("rapido") ? new int[]{15000, 30000, 1000, 2000}
              : mode.equals("estable") ? new int[]{40000, 90000, 4000, 8000}
@@ -49,7 +50,7 @@ public class PlayerActivity extends Activity {
     player = new ExoPlayer.Builder(this, rf)
       .setLoadControl(load).setTrackSelector(ts)
       .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http)
-        .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(6))).build();
+        .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(2))).build();
     view.setPlayer(player);
     player.addListener(new Player.Listener() {
       @Override public void onPlayerError(PlaybackException e) {
@@ -57,12 +58,15 @@ public class PlayerActivity extends Activity {
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
           player.seekToDefaultPosition(); player.prepare(); return;
         }
-        if (retries < 5) {
+        if (retries < 2) {
           retries++;
-          Toast.makeText(PlayerActivity.this, "Reconectando… (" + retries + "/5)", Toast.LENGTH_SHORT).show();
+          Toast.makeText(PlayerActivity.this, "Reconectando… (" + retries + "/2)", Toast.LENGTH_SHORT).show();
           h.postDelayed(() -> { if (player != null) { player.seekToDefaultPosition(); player.prepare(); } }, 1500L * retries);
         } else {
-          Toast.makeText(PlayerActivity.this, "No se pudo reproducir: " + e.getErrorCodeName(), Toast.LENGTH_LONG).show();
+          String host = "";
+          try { host = android.net.Uri.parse(list.getJSONObject(idx).getString("u")).getHost(); } catch (Exception ignored) {}
+          Toast.makeText(PlayerActivity.this, "No se pudo reproducir (" + host + "): " + e.getErrorCodeName()
+            + (e.getCause() != null ? "\n" + e.getCause().getMessage() : ""), Toast.LENGTH_LONG).show();
         }
       }
       @Override public void onPlaybackStateChanged(int st) { if (st == Player.STATE_READY) retries = 0; }
